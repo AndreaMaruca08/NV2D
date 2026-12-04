@@ -7,6 +7,7 @@ import nv.utils.camera.NvControlledCamera;
 void main() {
     NvContext context = new ContextBuilder("Benchmark", true, 6000000,6000000)
             .setVsync(true)
+            .showFps()
             .setIdleWhenUnfocused(true)
             .build();
 

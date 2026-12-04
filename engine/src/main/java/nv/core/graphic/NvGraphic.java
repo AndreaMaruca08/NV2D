@@ -439,6 +439,22 @@ public abstract class NvGraphic implements AppendableGeometry {
     }
 
     public abstract void drawText(String text, float textX, float textY, float fontScale, AppendableGeometry comp);
+    public float getTextWidth(String text) {
+        float width = 0;
+        for (int i = 0; i < text.length(); i++) {
+            width += fontAtlas.getGlyph(text.charAt(i)).advance;
+        }
+        return width;
+    }
+
+    public float getTextHeight(String text) {
+        float height = 0;
+        for (int i = 0; i < text.length(); i++) {
+            height = Math.max(height, fontAtlas.getGlyph(text.charAt(i)).height);
+        }
+        return height;
+    }
+
     public void drawText(String text, float textX, float textY) {
         drawText(text, textX, textY, 1.0f, this);
     }
