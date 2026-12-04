@@ -28,4 +28,20 @@ public class TestHelper {
         } catch (Exception ignored) {
         }
     }
+
+    public static void attachCameraContext(nv.core.camera.NvCamera camera, int width, int height) {
+        if (dummyContext == null) return;
+        try {
+            Field wField = NvContext.class.getDeclaredField("internalResolutionWidth");
+            wField.setAccessible(true);
+            wField.setInt(dummyContext, width);
+
+            Field hField = NvContext.class.getDeclaredField("internalResolutionHeight");
+            hField.setAccessible(true);
+            hField.setInt(dummyContext, height);
+
+            camera.context = dummyContext;
+        } catch (Exception ignored) {
+        }
+    }
 }

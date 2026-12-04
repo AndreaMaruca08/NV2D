@@ -527,15 +527,13 @@ public final class NvContext implements Runnable {
     private int graphicsIndexCount;
     private int imageIndexCount;
     private int imageIndexOffset;
+    private int imageVertexOffset;
 
     private final NvGraphic graphic = new NvPixelGraphic();
     private volatile boolean sceneDirty = true;
-    private float[] combinedVertices = new float[0];
-    private int[] combinedIndices = new int[0];
-    private int combinedVertexFloatCount;
-    private int combinedIndexCount;
+    private static final int UPDATE_WORKER_COUNT = Math.max(2, Runtime.getRuntime().availableProcessors() - 1);
     private final ExecutorService updatePool = Executors.newFixedThreadPool(
-            Math.max(2, Runtime.getRuntime().availableProcessors() - 1),
+            UPDATE_WORKER_COUNT,
             runnable -> {
                 Thread thread = new Thread(runnable, "nv-update-pool");
                 thread.setDaemon(true);
@@ -601,46 +599,17 @@ public final class NvContext implements Runnable {
         graphicsIndexCount = graphic.getIndexCount();
         imageIndexCount    = graphic.getImageIndexCount();
         imageIndexOffset   = graphicsIndexCount;
+        imageVertexOffset  = graphic.getVertexFloatCount() / NvGraphic.FLOATS_PER_VERTEX;
 
-        combinedVertexFloatCount = graphic.getVertexFloatCount() + graphic.getImageVertexFloatCount();
-        combinedIndexCount = graphicsIndexCount + imageIndexCount;
-
-        ensureCombinedVertexCapacity(combinedVertexFloatCount);
-        ensureCombinedIndexCapacity(combinedIndexCount);
-
-        graphic.copyVerticesTo(combinedVertices, 0);
-        graphic.copyImageVerticesTo(combinedVertices, graphic.getVertexFloatCount());
-
-        graphic.copyIndicesTo(combinedIndices, 0);
-        graphic.copyImageIndicesTo(combinedIndices, graphicsIndexCount, graphic.getVertexFloatCount() / NvGraphic.FLOATS_PER_VERTEX);
-
-        dynamicVertexBuffer.update(combinedVertices, combinedVertexFloatCount);
-        dynamicIndexBuffer.update(combinedIndices, combinedIndexCount);
+        dynamicVertexBuffer.update(
+                graphic.getVerticesArray(), graphic.getVertexFloatCount(),
+                graphic.getImageVerticesArray(), graphic.getImageVertexFloatCount()
+        );
+        dynamicIndexBuffer.update(
+                graphic.getIndicesArray(), graphicsIndexCount,
+                graphic.getImageIndicesArray(), imageIndexCount
+        );
         sceneDirty = false;
-    }
-
-    private void ensureCombinedVertexCapacity(int requiredFloatCount) {
-        if (combinedVertices.length >= requiredFloatCount) {
-            return;
-        }
-
-        int newCapacity = Math.max(2048, combinedVertices.length);
-        while (newCapacity < requiredFloatCount) {
-            newCapacity *= 2;
-        }
-        combinedVertices = Arrays.copyOf(combinedVertices, newCapacity);
-    }
-
-    private void ensureCombinedIndexCapacity(int requiredCount) {
-        if (combinedIndices.length >= requiredCount) {
-            return;
-        }
-
-        int newCapacity = Math.max(2048, combinedIndices.length);
-        while (newCapacity < requiredCount) {
-            newCapacity *= 2;
-        }
-        combinedIndices = Arrays.copyOf(combinedIndices, newCapacity);
     }
 
     @Override
@@ -865,10 +834,17 @@ public final class NvContext implements Runnable {
             return;
         }
 
-        List<Future<?>> futures = new ArrayList<>(size);
-        for (int i = 0; i < size; i++) {
-            Updatable updatable = this.updatable.get(i);
-            futures.add(updatePool.submit(() -> updatable.update(dt)));
+        int chunkCount = Math.min(UPDATE_WORKER_COUNT, size);
+        int chunkSize = (size + chunkCount - 1) / chunkCount;
+        List<Future<?>> futures = new ArrayList<>(chunkCount);
+        for (int start = 0; start < size; start += chunkSize) {
+            int from = start;
+            int to = Math.min(size, start + chunkSize);
+            futures.add(updatePool.submit(() -> {
+                for (int i = from; i < to; i++) {
+                    updatable.get(i).update(dt);
+                }
+            }));
         }
 
         for (Future<?> future : futures) {
@@ -1025,6 +1001,7 @@ public final class NvContext implements Runnable {
                             graphicsIndexCount,
                             imageIndexCount,
                             imageIndexOffset,
+                            imageVertexOffset,
                             descriptorManager.getDescriptorSet(imageIndex),
                             internalRenderTarget.getImageHandle(),
                             internalRenderTarget.getWidth(),
@@ -1051,6 +1028,7 @@ public final class NvContext implements Runnable {
                             graphicsIndexCount,
                             imageIndexCount,
                             imageIndexOffset,
+                            imageVertexOffset,
                             descriptorManager.getDescriptorSet(imageIndex),
                             internalRenderTarget.getImageHandle(),
                             swapchain.getImages()[imageIndex],
