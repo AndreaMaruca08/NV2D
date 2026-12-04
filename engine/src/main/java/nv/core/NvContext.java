@@ -56,7 +56,7 @@ import static org.lwjgl.vulkan.EXTDescriptorIndexing.*;
 public final class NvContext implements Runnable {
     private static final int MAJOR_VERSION = 1;
     private static final int MINOR_VERSION = 8;
-    private static final int PATCH = 0;
+    private static final int PATCH = 1;
     private static final String ENGINE_NAME = "NV2D";
 
     private long window;
